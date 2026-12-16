@@ -8,7 +8,8 @@ const commands = {
     ['Снять ФГ', 'remove_project_from_marketplace_focus_group', ['project', 'integration', 'fg', 'reason']]
   ],
   all: [
-    ['Снять у всех пользователей', 'remove_all_users_from_focus_groups', ['groups', 'reason']]
+    ['Все аккаунты', 'remove_all_users_from_focus_groups', ['groups', 'reason']],
+    ['Все проекты маркетплейса', 'remove_all_project_from_marketplace_focus_group', ['integration', 'fg', 'reason']]
   ],
   other: [
     ['Посмотреть ФГ аккаунта', 'show_user_focus_groups', ['account']],
@@ -21,7 +22,6 @@ const commands = {
     ['Найти проекты с ФГ маркетплейса', 'get_projects_with_marketplace_focus_group', ['projects', 'integration', 'fg', 'date']],
     ['Добавить пользователей в ФГ для теста', 'add_users_to_focus_group_for_test', ['users', 'fg', 'replace', 'date', 'integrationFilter', 'reason']],
     ['Добавить проекты в ФГ маркетплейса для теста', 'add_projects_to_marketplace_focus_group_for_test', ['projects', 'fg', 'date', 'integration', 'reason']],
-    ['Снять ФГ у всех проектов с интеграцией', 'remove_all_project_from_marketplace_focus_group', ['integration', 'fg', 'reason']],
     ['Подготовить команду СМС', 'send_sms', ['account', 'phone', 'message']],
     ['Показать справку ERP', 'help', []]
   ]
@@ -187,11 +187,14 @@ function remember(entry) {
   try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch { /* Keep history in this tab. */ }
   renderHistory();
 }
+function commandDraftKey(section, name) {
+  return section === 'account' || section === 'market' ? section : name;
+}
 function repeatCommand([name, ...values]) {
   const {section, index, keys} = commandIndex.get(name);
   document.querySelector(`[name="group"][value="${section}"]`).checked = true;
   lastAction.set(section, index);
-  drafts.set(section === 'other' ? name : section, new Map(keys.map((key, i) => [key, values[i]])));
+  drafts.set(commandDraftKey(section, name), new Map(keys.map((key, i) => [key, values[i]])));
   showGroup();
   (args.querySelector('input') || operation).focus();
   status.textContent = 'Команда подставлена в форму.';
@@ -324,7 +327,7 @@ function showCommand() {
   current = commands[group][operation.selectedIndex];
   lastAction.set(group, operation.selectedIndex);
   // The add/remove pair shares a draft. Other commands keep their own arguments.
-  const draftKey = group === 'other' ? current[1] : group;
+  const draftKey = commandDraftKey(group, current[1]);
   if (!drafts.has(draftKey)) drafts.set(draftKey, new Map());
   const draft = drafts.get(draftKey);
   args.replaceChildren();
@@ -366,7 +369,7 @@ function showGroup() {
   group = document.querySelector('[name="group"]:checked').value;
   operation.replaceChildren(...commands[group].map(([label, command]) => new Option(label, command)));
   operation.selectedIndex = lastAction.get(group) ?? 0;
-  document.querySelector('#operation-label').hidden = operation.length === 1;
+  document.querySelector('#operation-caption').textContent = group === 'all' ? 'Где снять ФГ' : 'Действие';
   showCommand();
 }
 

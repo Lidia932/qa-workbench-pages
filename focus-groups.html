@@ -10,7 +10,7 @@
   <script src="theme.js?v=system1"></script>
   <link rel="stylesheet" href="music.css?v=resume1">
   <script src="music.js?v=resume1" defer></script>
-  <script src="focus-groups.js?v=9" defer></script>
+  <script src="focus-groups.js?v=10" defer></script>
 </head>
 <body>
   <header><div class="wrap brand"><span class="logo">QA</span> Roistat QA <a href="./index.html">Каталог</a></div></header>
@@ -37,12 +37,12 @@
           <legend>Раздел</legend>
           <label><input type="radio" name="group" value="account" checked>Аккаунт</label>
           <label><input type="radio" name="group" value="market">Маркетплейс</label>
-          <label><input type="radio" name="group" value="all">Снять у всех пользователей</label>
+          <label><input type="radio" name="group" value="all">Снять у всех</label>
           <label><input type="radio" name="group" value="other">Прочее</label>
         </fieldset>
         <div class="workspace">
           <form id="builder" autocomplete="off">
-            <label id="operation-label">Действие<select id="operation"></select></label>
+            <label id="operation-label"><span id="operation-caption">Действие</span><select id="operation"></select></label>
             <div id="arguments"></div>
           </form>
           <div class="result">
