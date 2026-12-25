@@ -1,29 +1,102 @@
 <!doctype html>
 <html lang="ru">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Прогон автотестов · Roistat QA</title>
+<title>Автотесты · Roistat QA</title>
 <link rel="stylesheet" href="style.css?v=shortcuts1">
-<link rel="stylesheet" href="autotests.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="autotests.css?v=sets1">
 <script src="theme.js?v=system1"></script>
-<link rel="stylesheet" href="music.css?v=resume1">
-<script src="music.js?v=resume1" defer></script>
-<header><div class="wrap brand"><span class="logo">QA</span> Roistat QA <a href="./">Каталог</a></div></header>
+<link rel="stylesheet" href="music.css?v=resume1" data-pages>
+<script src="music.js?v=resume1" defer data-pages></script>
+<script src="runner/scenarios.js?v=sets1" defer></script>
+<script src="runner/panel.js?v=sets1" defer></script>
+</head>
+<body>
+<header><div class="wrap brand"><span class="logo">QA</span> Roistat QA <a id="home" href="./">Каталог</a></div></header>
 <main class="wrap run-page">
-  <h1>Прогон автотестов</h1>
-  <article class="card">
-    <h2>Cloud E2E</h2>
-    <p>Пульт загружает тесты из ветки master в Stash. Выберите раздел или отдельные сценарии. В отчёте видны порядок выполнения, время и причины ошибок.</p>
-    <a class="primary" href="http://127.0.0.1:41731/" target="_blank" rel="noopener noreferrer">Открыть локальный пульт ↗</a>
-    <details open><summary>Как запустить пульт на Windows</summary>
-      <ol>
-        <li>Нужны доступ Git к cloud-e2e в Stash и рабочая копия с настроенным стендом и Playwright. При открытии каталога и перед запуском пульт проверяет версию тестов. Сценарии выполняются из отдельной копии master.</li>
-        <li><a href="downloads/qa-test-runner.zip" download>Скачайте пульт (ZIP)</a> и распакуйте в отдельную папку.</li>
-        <li>Откройте <code>start.cmd</code>. Если появится запрос, вставьте путь к папке cloud-e2e. Оставьте окно открытым до окончания прогона.</li>
-        <li>Нажмите «Открыть локальный пульт». При следующем запуске используйте тот же <code>start.cmd</code>.</li>
-      </ol>
-    </details>
+  <div class="row lead">
+    <div><h1>Автотесты <small>Cloud E2E</small></h1>
+      <p class="muted" id="inventory" role="status">Загружаем сценарии…</p>
+    </div>
+    <div class="row links">
+      <button id="help" type="button">Как запустить</button>
+      <a id="direct" href="http://127.0.0.1:41731/" target="_blank" rel="noopener noreferrer">Локальный пульт ↗</a>
+      <button id="reload" hidden>Обновить список</button>
+    </div>
+  </div>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="row"><h2 id="guide-title">Локальный пульт для Windows</h2><button id="close" aria-label="Закрыть">✕</button></div>
+    <p>Понадобятся Node.js, Git с доступом к Stash и настроенная рабочая копия cloud-e2e с Playwright.</p>
+    <ol>
+      <li><a id="zip" href="downloads/qa-test-runner.zip" download>Скачайте пульт (ZIP)</a> и распакуйте в отдельную папку. Для обновления сначала завершите старый пульт после прогона.</li>
+      <li>Запустите <code>start.cmd</code>. Если появится запрос, укажите путь к папке cloud-e2e. Оставьте окно открытым.</li>
+      <li>Выберите набор на странице и откройте его в пульте. Пульт сверит тесты с master в Stash. До подтверждения ничего не запускается.</li>
+      <li>Проверьте проект и стенд в конфигурации тестов. Бета из вашего браузера не переносится в Playwright автоматически.</li>
+    </ol>
+    <p class="muted">В следующий раз достаточно открыть start.cmd. При ошибке подключения проверьте, что пульт работает на этом компьютере.</p>
+  </dialog>
+  <noscript>Для выбора тестов нужен JavaScript. <a href="downloads/qa-test-runner.zip">Скачать пульт</a></noscript>
+  <p id="error" class="notice" role="alert" hidden></p>
+  <p id="connection" class="notice" role="alert" hidden></p>
+  <article class="box" id="report" hidden>
+    <div class="row"><h2 id="heading">Результаты прогона</h2>
+      <div class="row"><button id="retry">Выбрать неуспешные</button><button id="copy">Скопировать итог</button></div>
+    </div>
+    <p id="summary" role="status"></p>
+    <progress id="progress" aria-label="Выполнено сценариев"></progress>
+    <details id="resultList" open><summary>Результаты по сценариям</summary><div id="results"></div></details>
   </article>
+  <div class="row subhead"><h2>Быстрый выбор</h2><span class="muted">Набор заменит текущий выбор</span></div>
+  <div class="packs">
+    <button class="pack" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M9 15V9m5 6V5m5 10v-4"/></svg>
+      <strong>Аналитика · ПР</strong><small>Периоды, таблица и заявки</small><b></b></button>
+    <button class="pack" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h3l2 5-2 2c1 3 3 5 6 6l2-2 5 2v3a2 2 0 0 1-2 2C11 21 3 13 3 5zM15 3a7 7 0 0 1 6 6M15 7a3 3 0 0 1 2 2"/></svg>
+      <strong>Коллтрекинг</strong><small>Дашборд без новых звонков</small><b></b></button>
+    <button class="pack" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+      <strong>Email-трекинг</strong><small>Письма, импорт и дубли</small><b></b></button>
+    <button class="pack" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+      <strong>Мой набор</strong><small>Сохраните свой выбор</small><b></b></button>
+  </div>
+  <div class="desk">
+    <article class="box library-box" id="library">
+      <div class="row tabs"><h2>Сценарии <small id="total"></small></h2>
+        <button id="picked" aria-pressed="false">Только выбранные</button>
+      </div>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Поиск по названию" aria-label="Найти сценарий">
+        <select id="section" aria-label="Раздел"><option value="">Все разделы</option></select>
+        <select id="filter" aria-label="Условия запуска">
+          <option value="">Все условия</option><option value="regular">Регулярные без АТС</option>
+          <option value="pbx">Требуют АТС</option><option value="cookie">Сбрасывают бету</option>
+          <option value="manual">По запросу</option><option value="default">Меняют основной отчёт</option>
+        </select>
+      </div>
+      <div class="row bulk"><label><input id="whole" type="checkbox" disabled> Выбрать все найденные</label>
+        <button id="reset" class="link" hidden>Сбросить фильтры</button></div>
+      <button id="jump" hidden></button>
+      <div id="checks" class="checks"></div>
+    </article>
+    <div class="rail">
+      <article class="box cart" id="cart">
+        <div class="row"><h2>Ваш прогон</h2><button class="link" id="clear" disabled>Очистить</button></div>
+        <p id="count" aria-live="polite">Выбрано 0</p>
+        <div id="selection"></div>
+        <div id="warnings"></div>
+        <p class="muted" id="config" hidden></p>
+        <button class="primary" id="start" disabled>Открыть в пульте ↗</button>
+        <button id="save" disabled>Сохранить как мой набор</button>
+        <p id="feedback" role="status"></p>
+        <p class="muted" id="hint">Откроется локальный пульт. Подтвердите запуск в его окне.</p>
+      </article>
+      <div class="install" id="install">
+        <strong>Первый запуск или обновление?</strong>
+        <p>Распакуйте архив и откройте <code>start.cmd</code> на этом компьютере.</p>
+        <a href="downloads/qa-test-runner.zip" download>Скачать пульт для Windows ↓</a>
+      </div>
+    </div>
+  </div>
 </main>
+</body>
 </html>

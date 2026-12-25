@@ -1,16 +1,24 @@
+'use strict';
 const $ = id => document.getElementById(id);
-const groupNames = {
-  project_analytics_new: 'Аналитика',
-  project_call_tracking_dashboard: 'Коллтрекинг · Дашборд',
-  project_call_tracking_history: 'Коллтрекинг · История звонков',
-  project_call_tracking_scripts: 'Коллтрекинг · Сценарии',
-  project_clients_segments_create: 'Клиенты · Сегменты',
-  project_emailtracking_history: 'Email-трекинг · История',
-  project_emailtracking_import: 'Email-трекинг · Импорт'
-};
-const labels = { queued: 'В очереди', running: 'Выполняется', passed: 'Пройден', failed: 'Ошибка',
+const local = document.documentElement.hasAttribute('data-local');
+const names = { analytics: 'Аналитика', dashboard: 'КТ · Дашборд', history: 'КТ · История',
+  routing: 'КТ · Сценарии', segments: 'Сегменты', email: 'Email-трекинг', projects: 'Проекты' };
+const flags = { pbx:'Нужна АТС', cookie:'Сброс беты', anonymous:'Новая сессия', manual:'По запросу',
+  default:'Основной отчёт', share:'Общий доступ', fixture:'Спецпроект', change:'Настройки',
+  build:'Пересчёт', creates:'Создание', unknown:'Новый', known:'Известное расхождение', locator:'Проверить локатор' };
+const storageKey = 'roistat-qa.test-set.v1';
+const buttons = [...document.querySelectorAll('.pack')];
+const info = new Map(scenarios.map(s => [s.key,s]));
+let saved = [];
+try {
+  const values = JSON.parse(localStorage.getItem(storageKey));
+  if (Array.isArray(values)) saved = values.filter(key => typeof key === 'string');
+} catch { /* Storage is optional. */ }
+let inventory = [], visible = [], projects = {}, pickedOnly = false;
+let disconnected = false, loading = false, currentRun;
+const labels = { queued: 'В очереди', running: 'Выполняется', passed: 'Успешно', failed: 'Неуспешно',
   skipped: 'Пропущен', flaky: 'Пройден с повтора', unfinished: 'Не завершён' };
-const groups = new Map();
+
 const selected = new Set();
 let active = false;
 let starting = false;
@@ -69,39 +77,195 @@ function showError(message) {
   $('error').hidden = !message;
   $('error').textContent = message;
 }
+
+function noun(n) {
+  return n%10===1 && n%100!==11 ? 'тест' : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 'теста' : 'тестов';
+}
+
+function renderPacks() {
+  [...packs,saved].forEach((keys,i) => {
+    const button = buttons[i];
+    button.disabled = !inventory.length || !keys.length;
+    button.querySelector('b').textContent = keys.length || '—';
+    if (i===3 && keys.length) button.querySelector('small').textContent = 'Загрузить из браузера';
+    button.setAttribute('aria-pressed', !!keys.length && keys.length === selected.size && keys.every(k=>selected.has(k)));
+    button.onclick = () => applyKeys(keys);
+  });
+}
+
+function applyKeys(keys) {
+  const available = new Set(inventory.map(s=>s.key));
+  selected.clear();
+  const missing = [];
+  for (const key of new Set(keys)) {
+    if (available.has(key)) selected.add(key);
+    else missing.push(info.get(key)?.title || 'Сценарий из прежней версии');
+  }
+  showError(missing.length ? 'Не найдены в текущем каталоге — ' + missing.join(', ') + '. Проверьте оставшийся выбор.' : '');
+  resetFilters(selected.size > 0);
+}
+
+function auditTags(items) {
+  const tags = new Set(items.flatMap(t => t.tags));
+  const warnings = [];
+  if (tags.has('pbx')) warnings.push('Нужен рабочий имитатор АТС. При недоступности выберите тесты без АТС.');
+  if (tags.has('cookie')) warnings.push('Часть тестов удаляет beta_server. Их результат не подтверждает проверку на бете.');
+  if (tags.has('anonymous')) warnings.push('Анонимная сессия очищает cookies. Проверьте стенд отдельно.');
+  if (tags.has('fixture')) warnings.push('Для фильтров нужен отдельный проект с подготовленными данными и UTC+4.');
+  if (tags.has('known')) warnings.push('Известное расхождение в числе визитов. Сверьте условия с контрольным примером в README. Статус падения сохраняется.');
+  if (tags.has('locator')) warnings.push('Ранее локатор шапки находил несколько строк. Проверьте причину перед регистрацией дефекта.');
+  if (tags.has('default')) warnings.push('Меняет основной отчёт. Используйте изолированный проект.');
+  if (tags.has('share')) warnings.push('Временно меняет доступ к отчёту. Используйте тестовые данные.');
+  if (tags.has('build')) warnings.push('Запускает пересчёт аналитики. Нужен доступ к ST.');
+  if (tags.has('change')) warnings.push('Меняет настройки телефонии. Проверьте восстановление после запуска.');
+  if (tags.has('creates')) warnings.push('Созданный сегмент нужно удалить после проверки.');
+  if (items.some(t=>t.group==='email')) warnings.push('Отправляет тестовые письма и запускает импорт. Проверьте ящик и CRM.');
+  if (items.some(t=>t.group==='analytics') && items.some(t=>['history','routing','dashboard','email'].includes(t.group)))
+    warnings.push('Разделите выбор по проектам. Пульт использует общую конфигурацию.');
+  if (tags.has('unknown')) warnings.push('Новые сценарии из Stash ещё не классифицированы. Проверьте условия вручную.');
+  return warnings;
+}
+
 function updateSelection() {
-  const tests = groups.get($('section').value) || [];
-  const checked = tests.filter(test => selected.has(test.id)).length;
-  $('whole').checked = checked > 0 && checked === tests.length;
-  $('whole').indeterminate = checked > 0 && checked < tests.length;
-  $('count').textContent = 'Выбрано: ' + selected.size;
-  $('clear').disabled = !selected.size;
-  $('start').disabled = !revision || !selected.size || starting || active;
+  const items = inventory.filter(t=>selected.has(t.key));
+  const n = selected.size;
+  const checked = visible.filter(t=>selected.has(t.key)).length;
+  $('whole').disabled = !visible.length;
+  $('whole').checked = checked>0 && checked===visible.length;
+  $('whole').indeterminate = checked>0 && checked<visible.length;
+  $('clear').disabled = $('save').disabled = !n;
+  $('start').disabled = !n || (local && (!revision || starting || active || disconnected || loading));
+  $('start').textContent = !local ? 'Открыть в пульте ↗' : active ? 'Идёт прогон…' : starting ? 'Запускаем…' : n ? 'Запустить ' + n + ' ' + noun(n) : 'Запустить тесты';
+  $('feedback').textContent = '';
+  $('count').textContent = n + ' ' + noun(n) + ' из ' + inventory.length;
+  $('jump').hidden = !n;
+  $('jump').textContent = 'К запуску · ' + n + ' ↑';
+  $('picked').textContent = 'Только выбранные' + (n ? ' · '+n : '');
+  $('picked').setAttribute('aria-pressed',pickedOnly);
+  const rows = [];
+  for (const group of new Set(items.map(item=>item.group))) {
+    const line=element('div','');
+    line.className='row';
+    line.append(element('span',names[group]||group), element('strong',items.filter(t=>t.group===group).length));
+    rows.push(line);
+  }
+  $('selection').replaceChildren(...(n ? rows : [element('p','Выберите готовый набор или отметьте сценарии в списке.')]));
+  $('warnings').replaceChildren(...auditTags(items).map(w=>element('p',w)));
+  renderPacks();
+}
+
+function resetFilters(only=false) {
+  $('section').value = $('filter').value = $('search').value = '';
+  pickedOnly = only;
+  drawSection();
 }
 function drawSection() {
-  const tests = groups.get($('section').value) || [];
-  $('checks').replaceChildren(...tests.map(test => {
-    const label = document.createElement('label');
-    label.className = 'check';
-    label.title = test.file;
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.checked = selected.has(test.id);
-    check.onchange = () => {
-      if (check.checked) selected.add(test.id); else selected.delete(test.id);
-      updateSelection();
+  const search = $('search').value.toLowerCase().trim().split(/\s+/);
+  const section = $('section').value;
+  const option = $('filter').value;
+  visible = inventory.filter(t=>{
+    if (pickedOnly && !selected.has(t.key) || section && t.group!==section) return false;
+    if (option==='regular' ? t.tags.some(x=>['pbx','manual','unknown'].includes(x)) : option && !t.tags.includes(option)) return false;
+    const terms = [t.title,t.original,t.file,names[t.group],['history','dashboard','routing'].includes(t.group)?'коллтрекинг':''].join(' ').toLowerCase();
+    return search.every(word=>terms.includes(word));
+  });
+  $('total').textContent=visible.length;
+  $('reset').hidden = !(section || option || pickedOnly || search[0]);
+  const rows = visible.map(t=>{
+    const row=element('label','');
+    row.className='check';
+    const box=document.createElement('input');
+    box.type='checkbox';
+    box.checked=selected.has(t.key);
+    box.onchange=()=>{
+      if (box.checked) selected.add(t.key); else selected.delete(t.key);
+      if (pickedOnly) {
+        pickedOnly=selected.size>0;
+        drawSection();
+      } else updateSelection();
     };
-    label.append(check, document.createTextNode(test.title));
-    return label;
-  }));
+    const text=element('span',t.title);
+    if (t.file) { row.title=t.original+' • '+t.file; }
+    const meta=element('small',names[t.group]||t.group);
+    const code=t.original?.match(/\b(?:CLOUD-)?\d{6}\b/)?.[0];
+    if (code) meta.append(' · '+code);
+    text.prepend(meta);
+    const chips=element('span','');
+    chips.className='chips';
+    for (const tag of t.tags) {
+      const chip=element('span',flags[tag]);
+      chip.dataset.tag=tag;
+      chips.append(chip);
+    }
+    row.append(box,text,chips);
+    return row;
+  });
+  $('checks').replaceChildren(...(rows.length ? rows : [element('p',inventory.length?'Нет подходящих тестов. Измените условия или сбросьте фильтры.':'Каталог пока недоступен.')]));
   updateSelection();
 }
+
+function populate(tests) {
+  inventory=tests;
+  const section=$('section');
+  const previous=section.value;
+  section.replaceChildren(new Option('Все разделы',''));
+  for (const group of new Set(tests.map(t=>t.group))) {
+    const total=tests.filter(t=>t.group===group).length;
+    section.add(new Option((names[group]||group)+' ('+total+')',group));
+  }
+  if ([...section.options].some(o=>o.value===previous)) section.value=previous;
+  drawSection();
+}
+$('section').onchange = $('filter').onchange = $('search').oninput = drawSection;
+$('picked').onclick=()=>{pickedOnly=!pickedOnly;drawSection()};
+$('reset').onclick=()=>resetFilters();
+$('whole').onchange=()=>{
+  for(const test of visible) {
+    if($('whole').checked) selected.add(test.key); else selected.delete(test.key);
+  }
+  if (!selected.size) pickedOnly=false;
+  drawSection();
+};
+$('clear').onclick=()=>{ selected.clear();pickedOnly=false;showError('');drawSection() };
+$('save').onclick=()=>{
+  try {
+    localStorage.setItem(storageKey,JSON.stringify([...selected]));
+    saved=[...selected];renderPacks();
+    $('feedback').textContent='Набор сохранён в этом браузере.';
+  } catch { $('feedback').textContent='Браузер запретил сохранение набора.'; }
+};
+$('help').onclick=()=>$('guide').showModal();
+$('close').onclick=()=>$('guide').close();
+$('jump').onclick=()=>{
+  $('cart').scrollIntoView({block:'start'});
+  $('start').focus({preventScroll:true});
+};
+function failedKeys() {
+  const ids=new Set(currentRun?.rows.filter(r=>['failed','unfinished'].includes(r.status)).map(r=>r.id));
+  return inventory.filter(t=>ids.has(t.id)).map(t=>t.key);
+}
+$('retry').onclick=()=>{
+  applyKeys(failedKeys());
+  $('library').scrollIntoView();
+};
+$('copy').onclick=async()=>{
+  const text=[$('heading').textContent,$('summary').textContent,...currentRun.rows.map(row=>{
+    const item=inventory.find(t=>t.id===row.id);
+    return labels[row.status]+' — '+(item?.title || row.title);
+  })].join('\n');
+  try { await navigator.clipboard.writeText(text); $('copy').textContent='Скопировано'; }
+  catch { $('copy').textContent='Копирование запрещено браузером'; }
+};
 function display(run) {
   active = run?.status === 'running';
-  updateSelection();
+
   const serialized = JSON.stringify(run);
   if (serialized === lastReport) return;
   lastReport = serialized;
+  currentRun = run;
+  updateSelection();
+  $('copy').textContent = 'Скопировать итог';
+  $('retry').disabled = active || !failedKeys().length;
   $('report').hidden = !run;
   if (!run) return;
   const counts = Object.create(null);
@@ -126,7 +290,11 @@ function display(run) {
     const badge = element('span', labels[row.status]);
     badge.className = 'badge';
     badge.dataset.status = row.status;
-    line.append(badge, element('span', row.title));
+    const scenario=inventory.find(t=>t.id===row.id);
+    line.append(badge, element('span', scenario?.title || row.title));
+    if (row.status==='failed' && scenario?.tags.includes('known')) {
+      line.append(element('p','Проверьте число визитов, заявок и разбивку по источникам по примеру в README. Известный случай нельзя определить по одному статусу.'));
+    }
     if (Number.isFinite(row.duration)) line.append(element('time', (row.duration / 1000).toLocaleString('ru', { maximumFractionDigits: 2 }) + ' с'));
     if (row.error || row.status === 'failed') {
       const explanation = element('p', row.error ? explainFailure(row.error) : 'Итог сценария отличается от результата, заданного в тесте.');
@@ -151,55 +319,90 @@ function display(run) {
   }
   $('results').replaceChildren(...nodes);
 }
+
 async function refresh() {
   clearTimeout(refreshTimer);
-  try { display(await api('run')); }
-  catch { active = true; updateSelection(); showError('Потеряна связь с пультом. Проверьте окно start.cmd.'); }
-  refreshTimer = setTimeout(refresh, active ? 1000 : 5000);
-}
-$('section').onchange = drawSection;
-$('whole').onchange = () => {
-  for (const test of groups.get($('section').value) || []) {
-    if ($('whole').checked) selected.add(test.id); else selected.delete(test.id);
+  try {
+    const run=await api('run');
+    if(disconnected){ disconnected=false; $('connection').hidden=true;updateSelection(); }
+    display(run);
+  } catch {
+    disconnected=true;
+    updateSelection();
+    $('connection').textContent='Потеряна связь с пультом. Проверьте окно start.cmd.';
+    $('connection').hidden=false;
   }
-  drawSection();
-};
-$('clear').onclick = () => { selected.clear(); drawSection(); };
-$('start').onclick = async () => {
-  if (starting || active || !selected.size) return;
-  starting = true;
+  refreshTimer=setTimeout(refresh,active ? 1000 : 5000);
+}
+
+async function loadCatalog(keys) {
+  loading=true;
+  $('reload').disabled=true;
+  $('inventory').textContent='Читаем master из Stash…';
   showError('');
   updateSelection();
   try {
-    const run = await api('run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...selected], revision }) });
-    display(run);
-    $('report').scrollIntoView({ block: 'start' });
-    await refresh();
-  } catch (error) {
-    showError(error.message);
-    if (error.status === 412) {
-      try { await loadCatalog(); } catch (cause) { showError(cause.message); }
-    }
-  }
-  finally { starting = false; updateSelection(); }
-};
-async function loadCatalog() {
-  const catalog = await api('catalog');
-  const { tests, target } = catalog;
-  revision = catalog.revision;
-  const previous = $('section').value;
-  const ids = new Set(tests.map(test => test.id));
-  for (const id of selected) if (!ids.has(id)) selected.delete(id);
-  groups.clear();
-  $('section').replaceChildren();
-  for (const test of tests) {
-    if (!groups.has(test.group)) groups.set(test.group, []);
-    groups.get(test.group).push(test);
-  }
-  for (const [key, items] of groups) $('section').add(new Option((groupNames[key] || key) + ' (' + items.length + ')', key));
-  if (groups.has(previous)) $('section').value = previous;
-  const version = revision ? 'Stash master · ' + revision.slice(0, 8) : 'Работает прежний пульт. После прогона закройте его и откройте обновлённый start.cmd.';
-  $('inventory').textContent = [version, target && 'Стенд: ' + target, 'Разделов: ' + groups.size, 'Тестов: ' + tests.length].filter(Boolean).join(' · ');
-  drawSection();
+    const catalog=await api('catalog');
+    if(!catalog.revision || catalog.tests.some(t=>!t.key)) throw Error('Обновите локальный пульт и запустите start.cmd.');
+    revision=catalog.revision;
+    projects=catalog.projects || {};
+    const tests=catalog.tests.map(t=>{
+      const meta=info.get(t.key);
+      return {...t,original:t.title,...(meta||{tags:['unknown']})};
+    });
+    if (new Set(tests.map(t=>t.key)).size!==tests.length) throw Error('Неоднозначные названия в каталоге. Проверьте версии тестов.');
+    const keep=keys ?? (inventory.length ? [...selected] : incoming);
+    populate(tests);
+    if(keep.length) applyKeys(keep);
+    $('inventory').textContent=['Локальный пульт','master · '+revision.slice(0,8),catalog.target,tests.length+' '+noun(tests.length)].filter(Boolean).join('   /   ');
+    $('config').hidden=false;
+    $('config').textContent=['Проект в конфиге — '+(projects.projectId || 'не задан'),
+      'Фильтры — '+(projects.analyticsFiltersProjectId || projects.projectId || 'не задан'),
+      'Email — '+(projects.emailtrackingProjectId || projects.projectId || 'не задан')].join(' · ')+'. В отдельных тестах проект задан в коде.';
+    $('retry').disabled=active || !failedKeys().length;
+  } catch (e) {
+    revision=null;
+    $('inventory').textContent='Каталог недоступен';
+    showError(e.message);
+  } finally { loading=false; $('reload').disabled=false; updateSelection(); }
 }
-loadCatalog().catch(error => { $('inventory').textContent = 'Каталог недоступен'; showError(error.message); }).finally(refresh);
+
+async function startRun() {
+  if ($('start').disabled) return;
+  const ids=inventory.filter(t=>selected.has(t.key)).map(t=>t.id);
+  starting=true;
+  showError('');
+  updateSelection();
+  try {
+    const run=await api('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revision})});
+    display(run);
+    $('report').scrollIntoView({block:'start'});
+    await refresh();
+  } catch (e) {
+    if(e.status===412) await loadCatalog();
+    showError([e.message,$('error').textContent].filter(Boolean).join(' '));
+    $('error').scrollIntoView({block:'center'});
+  } finally {starting=false;updateSelection();}
+}
+
+const fragment=new URLSearchParams(location.hash.slice(1)).get('tests');
+const incoming=fragment?.split(',').filter(k=>/^[a-f0-9]{16}$/.test(k)) || [];
+if(local) {
+  $('hint').textContent='Проверьте стенд отдельно. Playwright не наследует бету браузера.';
+  $('home').href='https://lidia932.github.io/qa-workbench-pages/';
+  $('zip').href=$('home').href+'downloads/qa-test-runner.zip';
+  $('direct').hidden=$('install').hidden=true;
+  $('reload').hidden=false;
+  $('reload').onclick=()=>loadCatalog();
+  $('start').onclick=startRun;
+  $('search').placeholder='Поиск по названию, файлу или ID';
+  loadCatalog(incoming).finally(refresh);
+} else {
+  populate(scenarios);
+  $('inventory').textContent='Выберите сценарии и передайте их в локальный пульт.';
+  $('start').onclick=()=>{
+    if(!selected.size) return;
+    window.open($('direct').href+'#tests='+[...selected].join(','),'_blank','noopener,noreferrer');
+    $('feedback').textContent='Если пульт не открылся, запустите start.cmd и повторите переход.';
+  };
+}

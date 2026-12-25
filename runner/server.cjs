@@ -12,7 +12,8 @@ const origin = 'http://' + host;
 const reporter = path.join(__dirname, 'reporter.cjs');
 const source = require('./source.cjs');
 const assets = new Map([
-  ['/', ['panel.html', 'text/html']], ['/panel.js', ['panel.js', 'text/javascript']],
+  ['/', ['autotests.html', 'text/html']], ['/runner/panel.js', ['panel.js', 'text/javascript']],
+  ['/runner/scenarios.js', ['scenarios.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']], ['/theme.css', ['theme.css', 'text/css']],
   ['/theme.js', ['theme.js', 'text/javascript']], ['/autotests.css', ['autotests.css', 'text/css']]
 ]);
@@ -52,14 +53,14 @@ async function serve(repo) {
     if (catalog && await source.head() === catalog.revision) return catalog;
     const copy = await source.snapshot(repo);
     try {
-      let tests, target, listingError;
+      let tests, target, projects, listingError;
       const listing = await launch(copy.dir, ['--list'], event => {
-        if (event.type === 'catalog') { tests = event.tests; target = event.target; }
+        if (event.type === 'catalog') { ({ tests, target, projects } = event); }
         if (event.type === 'error') listingError = event.message;
       });
       if (listing.code !== 0 || !tests) throw Error(listingError || 'Playwright не смог прочитать список сценариев.');
       catalog?.dispose();
-      catalog = { ...copy, tests, target, byId: new Map(tests.map(test => [test.id, test])) };
+      catalog = { ...copy, tests, target, projects, byId: new Map(tests.map(test => [test.id, test])) };
       return catalog;
     } catch (error) { copy.dispose(); throw error; }
   }
@@ -112,8 +113,8 @@ async function serve(repo) {
     try {
       if (req.url.startsWith('/api/') && req.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Откройте локальный пульт.');
       if (req.method === 'GET' && req.url === '/api/catalog') {
-        const { revision, target, tests } = await latest();
-        return send(200, { revision, target, tests: tests.map(({ selector, ...test }) => test) });
+        const { revision, target, tests, projects } = await latest();
+        return send(200, { revision, target, projects, tests: tests.map(({ selector, ...test }) => test) });
       }
       if (req.method === 'GET' && req.url === '/api/run') return send(200, current);
       if (req.method === 'POST' && req.url === '/api/run') {
@@ -139,7 +140,9 @@ async function serve(repo) {
       if (!asset) return send(404, 'Не найдено.');
       const [name, type] = asset;
       const file = [path.join(__dirname, name), path.join(__dirname, '..', name)].find(fs.existsSync);
-      const content = fs.readFileSync(file);
+      const content = name === 'autotests.html'
+        ? fs.readFileSync(file, 'utf8').replace('<html lang="ru">', '<html lang="ru" data-local>').replace(/^.* data-pages>.*$/gm, '')
+        : fs.readFileSync(file);
       res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
       res.end(content);
     } catch (error) { send(error instanceof SyntaxError ? 400 : 503, error instanceof SyntaxError ? 'Не удалось прочитать выбор тестов.' : error.message); }

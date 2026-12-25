@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { stripVTControlCharacters } = require('node:util');
 
 function reason(error) {
@@ -15,11 +16,19 @@ module.exports = class WorkbenchReporter {
       }
       const project = test.parent.project()?.name;
       const selector = [...(project ? ['[' + project + ']'] : []), file, ...titles].join(' › ');
+      const title = titles.join(' · ');
+      const key = createHash('sha256').update(file + '\n' + title).digest('hex').slice(0, 16);
       return { id: test.id, group: file.includes('/') ? file.split('/')[0] : 'Общие',
-        title: titles.join(' · '), file, selector };
+        title, key, file, selector };
     });
     const baseUrl = config.projects[0]?.use.baseURL;
-    process.send({ type: 'catalog', tests, target: baseUrl ? new URL(baseUrl).origin : '' });
+    const configPath = path.join(path.dirname(config.rootDir), 'src/helpers/runtimeConfig.js');
+    const settings = require(configPath).loadRuntimeConfig();
+    const projects = {};
+    for (const key of ['projectId', 'analyticsFiltersProjectId', 'emailtrackingProjectId']) {
+      if (/^[1-9]\d*$/.test(String(settings[key]))) projects[key] = String(settings[key]);
+    }
+    process.send({ type: 'catalog', tests, projects, target: baseUrl ? new URL(baseUrl).origin : '' });
   }
   onTestBegin(test) { process.send({ type: 'running', id: test.id }); }
   onTestEnd(test, result) {
