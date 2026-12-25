@@ -3,10 +3,16 @@ const $ = id => document.getElementById(id);
 const local = document.documentElement.hasAttribute('data-local');
 const names = { analytics: 'Аналитика', dashboard: 'КТ · Дашборд', history: 'КТ · История',
   routing: 'КТ · Сценарии', segments: 'Сегменты', email: 'Email-трекинг', projects: 'Проекты' };
-const flags = { pbx:'Нужна АТС', cookie:'Сброс беты', anonymous:'Новая сессия', manual:'По запросу',
+const flags = { pbx:'Нужна АТС', cookie:'Очистка cookie', anonymous:'Новая сессия', manual:'По запросу',
   default:'Основной отчёт', share:'Общий доступ', fixture:'Спецпроект', change:'Настройки',
   build:'Пересчёт', creates:'Создание', unknown:'Новый', known:'Известное расхождение', locator:'Проверить локатор' };
 const storageKey = 'roistat-qa.test-set.v1';
+const envNames = { beta:'Бета', production:'Бой' };
+const environment = () => $('environment').querySelector(':checked').value;
+function setEnvironment(value) {
+  const choice = [...document.querySelectorAll('input[name="env"]')].find(input=>input.value===value);
+  if (choice) choice.checked=true;
+}
 const buttons = [...document.querySelectorAll('.pack')];
 const info = new Map(scenarios.map(s => [s.key,s]));
 let saved = [];
@@ -109,8 +115,7 @@ function auditTags(items) {
   const tags = new Set(items.flatMap(t => t.tags));
   const warnings = [];
   if (tags.has('pbx')) warnings.push('Нужен рабочий имитатор АТС. При недоступности выберите тесты без АТС.');
-  if (tags.has('cookie')) warnings.push('Часть тестов удаляет beta_server. Их результат не подтверждает проверку на бете.');
-  if (tags.has('anonymous')) warnings.push('Анонимная сессия очищает cookies. Проверьте стенд отдельно.');
+  if (environment()==='beta' && (tags.has('cookie') || tags.has('anonymous'))) warnings.push('После очистки cookies пульт восстановит только флаг беты.');
   if (tags.has('fixture')) warnings.push('Для фильтров нужен отдельный проект с подготовленными данными и UTC+4.');
   if (tags.has('known')) warnings.push('Известное расхождение в числе визитов. Сверьте условия с контрольным примером в README. Статус падения сохраняется.');
   if (tags.has('locator')) warnings.push('Ранее локатор шапки находил несколько строк. Проверьте причину перед регистрацией дефекта.');
@@ -135,7 +140,11 @@ function updateSelection() {
   $('whole').indeterminate = checked>0 && checked<visible.length;
   $('clear').disabled = $('save').disabled = !n;
   $('start').disabled = !n || (local && (!revision || starting || active || disconnected || loading));
-  $('start').textContent = !local ? 'Открыть в пульте ↗' : active ? 'Идёт прогон…' : starting ? 'Запускаем…' : n ? 'Запустить ' + n + ' ' + noun(n) : 'Запустить тесты';
+  $('environment').disabled = active || starting || loading;
+  const beta = environment() === 'beta';
+  if (!local) $('direct').hash = 'env=' + environment();
+  $('envHint').textContent = beta ? 'С кукой beta_server=1' : 'Боевой сервер без куки beta_server';
+  $('start').textContent = !local ? 'Открыть в пульте ↗' : active ? 'Идёт прогон…' : starting ? 'Запускаем…' : 'Запустить ' + (beta ? 'на бете' : 'на бою');
   $('feedback').textContent = '';
   $('count').textContent = n + ' ' + noun(n) + ' из ' + inventory.length;
   $('jump').hidden = !n;
@@ -217,6 +226,7 @@ function populate(tests) {
   drawSection();
 }
 $('section').onchange = $('filter').onchange = $('search').oninput = drawSection;
+$('environment').onchange = updateSelection;
 $('picked').onclick=()=>{pickedOnly=!pickedOnly;drawSection()};
 $('reset').onclick=()=>resetFilters();
 $('whole').onchange=()=>{
@@ -245,6 +255,7 @@ function failedKeys() {
   return inventory.filter(t=>ids.has(t.id)).map(t=>t.key);
 }
 $('retry').onclick=()=>{
+  setEnvironment(currentRun.environment);
   applyKeys(failedKeys());
   $('library').scrollIntoView();
 };
@@ -263,6 +274,7 @@ function display(run) {
   if (serialized === lastReport) return;
   lastReport = serialized;
   currentRun = run;
+  if(active) setEnvironment(run.environment);
   updateSelection();
   $('copy').textContent = 'Скопировать итог';
   $('retry').disabled = active || !failedKeys().length;
@@ -272,6 +284,7 @@ function display(run) {
   for (const row of run.rows) counts[row.status] = (counts[row.status] || 0) + 1;
   $('heading').textContent = active ? 'Идёт прогон' : run.status === 'failed' ? 'Прогон завершился с ошибкой' : 'Прогон завершён';
   $('summary').textContent = [
+    envNames[run.environment] || 'Стенд неизвестен',
     'Старт ' + new Date(run.started).toLocaleTimeString('ru'),
     run.revision ? 'Stash master · ' + run.revision.slice(0, 8) : 'Локальный прогон',
     'Всего: ' + run.rows.length,
@@ -374,7 +387,7 @@ async function startRun() {
   showError('');
   updateSelection();
   try {
-    const run=await api('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revision})});
+    const run=await api('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revision,environment:environment()})});
     display(run);
     $('report').scrollIntoView({block:'start'});
     await refresh();
@@ -385,12 +398,14 @@ async function startRun() {
   } finally {starting=false;updateSelection();}
 }
 
-const fragment=new URLSearchParams(location.hash.slice(1)).get('tests');
+const params=new URLSearchParams(location.hash.slice(1));
+const fragment=params.get('tests');
 const incoming=fragment?.split(',').filter(k=>/^[a-f0-9]{16}$/.test(k)) || [];
 if(local) {
-  $('hint').textContent='Проверьте стенд отдельно. Playwright не наследует бету браузера.';
+  setEnvironment(params.get('env'));
+  $('hint').textContent='Стенд применяется только к этому прогону. Настройки браузера не изменятся.';
   $('home').href='https://lidia932.github.io/qa-workbench-pages/';
-  $('zip').href=$('home').href+'downloads/qa-test-runner.zip';
+  $('zip').href=$('home').href+'downloads/qa-test-runner.zip?v=env1';
   $('direct').hidden=$('install').hidden=true;
   $('reload').hidden=false;
   $('reload').onclick=()=>loadCatalog();
@@ -400,9 +415,12 @@ if(local) {
 } else {
   populate(scenarios);
   $('inventory').textContent='Выберите сценарии и передайте их в локальный пульт.';
+  $('hint').textContent='Перед запуском проверьте стенд в пульте. Если переключателя нет, обновите пульт из ZIP.';
   $('start').onclick=()=>{
     if(!selected.size) return;
-    window.open($('direct').href+'#tests='+[...selected].join(','),'_blank','noopener,noreferrer');
+    const link=new URL($('direct').href);
+    link.hash='tests='+[...selected].join(',')+'&env='+environment();
+    window.open(link.href,'_blank','noopener,noreferrer');
     $('feedback').textContent='Если пульт не открылся, запустите start.cmd и повторите переход.';
   };
 }

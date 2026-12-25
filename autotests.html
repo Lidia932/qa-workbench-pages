@@ -6,12 +6,12 @@
 <title>Автотесты · Roistat QA</title>
 <link rel="stylesheet" href="style.css?v=shortcuts1">
 <link rel="stylesheet" href="theme.css">
-<link rel="stylesheet" href="autotests.css?v=sets1">
+<link rel="stylesheet" href="autotests.css?v=env1">
 <script src="theme.js?v=system1"></script>
 <link rel="stylesheet" href="music.css?v=resume1" data-pages>
 <script src="music.js?v=resume1" defer data-pages></script>
 <script src="runner/scenarios.js?v=sets1" defer></script>
-<script src="runner/panel.js?v=sets1" defer></script>
+<script src="runner/panel.js?v=env1" defer></script>
 </head>
 <body>
 <header><div class="wrap brand"><span class="logo">QA</span> Roistat QA <a id="home" href="./">Каталог</a></div></header>
@@ -30,10 +30,10 @@
     <div class="row"><h2 id="guide-title">Локальный пульт для Windows</h2><button id="close" aria-label="Закрыть">✕</button></div>
     <p>Понадобятся Node.js, Git с доступом к Stash и настроенная рабочая копия cloud-e2e с Playwright.</p>
     <ol>
-      <li><a id="zip" href="downloads/qa-test-runner.zip" download>Скачайте пульт (ZIP)</a> и распакуйте в отдельную папку. Для обновления сначала завершите старый пульт после прогона.</li>
+      <li><a id="zip" href="downloads/qa-test-runner.zip?v=env1" download>Скачайте пульт (ZIP)</a> и распакуйте в отдельную папку. Для обновления сначала завершите старый пульт после прогона.</li>
       <li>Запустите <code>start.cmd</code>. Если появится запрос, укажите путь к папке cloud-e2e. Оставьте окно открытым.</li>
       <li>Выберите набор на странице и откройте его в пульте. Пульт сверит тесты с master в Stash. До подтверждения ничего не запускается.</li>
-      <li>Проверьте проект и стенд в конфигурации тестов. Бета из вашего браузера не переносится в Playwright автоматически.</li>
+      <li>Проверьте проект и выберите стенд. На бете пульт ставит <code>beta_server=1</code> в Playwright. На бою пульт убирает эту cookie. Настройки вашего браузера не меняются.</li>
     </ol>
     <p class="muted">В следующий раз достаточно открыть start.cmd. При ошибке подключения проверьте, что пульт работает на этом компьютере.</p>
   </dialog>
@@ -69,7 +69,7 @@
         <select id="section" aria-label="Раздел"><option value="">Все разделы</option></select>
         <select id="filter" aria-label="Условия запуска">
           <option value="">Все условия</option><option value="regular">Регулярные без АТС</option>
-          <option value="pbx">Требуют АТС</option><option value="cookie">Сбрасывают бету</option>
+          <option value="pbx">Требуют АТС</option><option value="cookie">Очищают флаг беты</option>
           <option value="manual">По запросу</option><option value="default">Меняют основной отчёт</option>
         </select>
       </div>
@@ -81,6 +81,14 @@
     <div class="rail">
       <article class="box cart" id="cart">
         <div class="row"><h2>Ваш прогон</h2><button class="link" id="clear" disabled>Очистить</button></div>
+        <fieldset id="environment" aria-describedby="envHint">
+          <legend>Стенд запуска</legend>
+          <div class="environments">
+            <label><input type="radio" name="env" value="beta" checked>Бета</label>
+            <label><input type="radio" name="env" value="production">Бой</label>
+          </div>
+        </fieldset>
+        <p id="envHint" aria-live="polite"></p>
         <p id="count" aria-live="polite">Выбрано 0</p>
         <div id="selection"></div>
         <div id="warnings"></div>
@@ -93,7 +101,7 @@
       <div class="install" id="install">
         <strong>Первый запуск или обновление?</strong>
         <p>Распакуйте архив и откройте <code>start.cmd</code> на этом компьютере.</p>
-        <a href="downloads/qa-test-runner.zip" download>Скачать пульт для Windows ↓</a>
+        <a href="downloads/qa-test-runner.zip?v=env1" download>Скачать пульт для Windows ↓</a>
       </div>
     </div>
   </div>

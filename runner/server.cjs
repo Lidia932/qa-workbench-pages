@@ -3,6 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const { fork } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const readline = require('node:readline/promises');
 const { stripVTControlCharacters } = require('node:util');
 
@@ -31,9 +32,9 @@ async function chooseRepo() {
   finally { input.close(); }
 }
 
-function launch(repo, args, onEvent) {
+function launch(repo, args, onEvent, configFile = 'playwright.config.js') {
   return new Promise((resolve, reject) => {
-    const child = fork(playwright(repo), ['test', '--config=playwright.config.js', '--reporter', reporter, ...args],
+    const child = fork(playwright(repo), ['test', '--config=' + configFile, '--reporter', reporter, ...args],
       { cwd: repo, silent: true, windowsHide: true, execArgv: [] });
     let diagnostics = '';
     const capture = chunk => { diagnostics = (diagnostics + chunk).slice(-4000); };
@@ -74,10 +75,22 @@ async function serve(repo) {
   async function execute(selected, run) {
     const rows = new Map(run.rows.map(row => [row.id, row]));
     let temp;
+    let wrapper;
     try {
       temp = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-run-'));
       const list = path.join(temp, 'selection.txt');
       fs.writeFileSync(list, selected.map(test => test.selector).join('\n'));
+      // Keep relative paths, suite IDs and the original config intact. Playwright
+      // loads this wrapper both in the CLI and in each newly spawned worker.
+      const configFile = 'qa-' + randomUUID() + '.config.cjs';
+      const helper = path.join(__dirname, 'environment.cjs');
+      const configPath = path.join(catalog.dir, configFile);
+      fs.writeFileSync(configPath, [
+        "const config = require('./playwright.config.js');",
+        `require(${JSON.stringify(helper)}).install(require('playwright'), config, ${JSON.stringify(run.environment)}, ${JSON.stringify(catalog.target)});`,
+        'module.exports = config;',
+      ].join('\n'), { flag: 'wx' });
+      wrapper = configPath;
       let outcome;
       let sequence = 0;
       const { code, diagnostics } = await launch(catalog.dir, ['--test-list', list, '--workers=1'], event => {
@@ -88,7 +101,7 @@ async function serve(repo) {
         row.order ??= ++sequence;
         if (event.type === 'running') row.status = 'running';
         if (event.type === 'result') Object.assign(row, { status: event.status, duration: event.duration, error: event.error });
-      });
+      }, configFile);
       const incomplete = run.rows.some(row => ['queued','running'].includes(row.status));
       run.status = code === 0 && outcome === 'passed' && !incomplete ? 'done' : 'failed';
       if (run.status === 'failed' && !run.error && !run.rows.some(row => row.error)) {
@@ -97,6 +110,7 @@ async function serve(repo) {
     } catch (error) { run.status = 'failed'; run.error = error.message; }
     finally {
       for (const row of run.rows) if (['running', 'queued'].includes(row.status)) row.status = 'unfinished';
+      if (wrapper) fs.rmSync(wrapper, { force: true });
       if (temp) fs.rmSync(temp, { recursive: true, force: true });
     }
   }
@@ -124,7 +138,8 @@ async function serve(repo) {
           body += chunk;
           if (body.length > 100000) return send(413, 'Слишком большой выбор.');
         }
-        const { ids, revision } = JSON.parse(body) || {};
+        const { ids, revision, environment } = JSON.parse(body) || {};
+        if (!['beta', 'production'].includes(environment)) return send(400, 'Выберите стенд в обновлённом пульте.');
         if (current?.status === 'running') return send(409, 'Дождитесь окончания текущего прогона.');
         const fresh = await latest();
         if (current?.status === 'running') return send(409, 'Дождитесь окончания текущего прогона.');
@@ -132,7 +147,7 @@ async function serve(repo) {
         const { byId } = fresh;
         if (!Array.isArray(ids) || !ids.length || ids.some(id => !byId.has(id))) return send(400, 'Выберите тесты из каталога.');
         const selected = [...new Set(ids)].map(id => byId.get(id));
-        current = { status: 'running', revision, started: Date.now(), rows: selected.map(({ id, title }) => ({ id, title, status: 'queued' })) };
+        current = { status: 'running', revision, environment, started: Date.now(), rows: selected.map(({ id, title }) => ({ id, title, status: 'queued' })) };
         void execute(selected, current);
         return send(202, current);
       }
