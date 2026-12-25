@@ -46,16 +46,17 @@
     <details class="install-guide">
       <summary>Как скачать и установить в Chrome</summary>
       <ol>
-        <li>Скачайте ZIP выбранного расширения. Распакуйте каждое расширение в отдельную постоянную папку.</li>
+        <li>Скачайте ZIP и распакуйте его в отдельную папку.</li>
+        <li>Только для <strong>Roistat QA Runner</strong> на Windows запустите <code>install.cmd</code>. Укажите путь к настроенной копии <code>cloud-e2e</code> и ID проекта для аналитики. Понадобятся Node.js 22 или новее и Git с доступом к Stash.</li>
         <li>Введите <code>chrome://extensions</code> в адресной строке Chrome и включите «Режим разработчика».</li>
-        <li>Нажмите «Загрузить распакованное расширение» и выберите папку, в которой лежит <code>manifest.json</code>.</li>
-        <li>Найдите «QA release tool» или «Feature Cookie Indicator» в списке расширений. Обновите открытую рабочую вкладку.</li>
+        <li>Нажмите «Загрузить распакованное расширение». Для Roistat QA Runner выберите папку <code>chrome</code> по пути из окна установщика. Для остальных расширений выберите распакованную папку с <code>manifest.json</code>.</li>
+        <li>Закрепите расширение на панели Chrome и обновите открытую рабочую вкладку.</li>
       </ol>
     </details>
   </template>
   <p id="empty" role="status" hidden>По этому запросу инструментов нет.</p>
 </main>
-<script src="tools.js?v=autotests1"></script>
+<script src="tools.js?v=runner1"></script>
 <script src="catalog.js?v=shortcuts1"></script>
 <script src="favorites.js"></script>
 </html>
