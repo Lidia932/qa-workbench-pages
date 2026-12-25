@@ -405,7 +405,7 @@ if(local) {
   setEnvironment(params.get('env'));
   $('hint').textContent='Стенд применяется только к этому прогону. Настройки браузера не изменятся.';
   $('home').href='https://lidia932.github.io/qa-workbench-pages/';
-  $('zip').href=$('home').href+'downloads/qa-test-runner.zip?v=env1';
+  $('zip').href=$('home').href+'downloads/qa-test-runner.zip?v=env2';
   $('direct').hidden=$('install').hidden=true;
   $('reload').hidden=false;
   $('reload').onclick=()=>loadCatalog();

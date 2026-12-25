@@ -58,17 +58,20 @@ button.link {border:none;background:none;padding:.25rem .1rem}
 .chips span {font-size:.72rem;border-radius:.38rem;background:var(--blue-bg);color:var(--blue);padding:.16rem .42rem}
 .chips :is([data-tag=pbx],[data-tag=cookie],[data-tag=default],[data-tag=known],[data-tag=locator]) {color:var(--amber);background:var(--amber-bg)}
 .rail {position:sticky;top:.85rem;max-height:calc(100vh - 1.7rem);overflow:auto;border-radius:1rem}
-.cart {border-top:3px solid var(--green)}
+.cart {border-top:3px solid var(--green);--beta:#a84306;--prod:#116736}
+[data-theme="dark"] .cart {--beta:#ffb16d;--prod:#91dfa8}
 #environment {border:0;min-width:0;padding:0;margin:.7rem 0 .35rem}
 #environment legend {padding:0;margin-bottom:.3rem;font-size:.82rem;color:var(--muted)}
 .environments {display:flex;gap:.45rem}
-.environments label {display:flex;align-items:center;justify-content:center;gap:.45rem;flex:1;padding:.55rem;border-radius:.55rem;cursor:pointer;border:1px solid var(--line);--tone:var(--green);--wash:var(--green-bg)}
-.environments label:last-child {--tone:var(--amber);--wash:var(--amber-bg)}
-.environments label:has(:checked) {background:var(--wash);border-color:var(--tone);color:var(--tone)}
+.environments label {display:flex;align-items:center;justify-content:center;gap:.45rem;flex:1;padding:.55rem;border-radius:.55rem;cursor:pointer;border:1px solid var(--line);color:var(--tone)}
+.environments label:has([value="beta"]) {--tone:var(--beta);--wash:var(--amber-bg)}
+.environments label:has([value="production"]) {--tone:var(--prod);--wash:var(--green-bg)}
+.environments label:has(:checked) {background:var(--wash);border-color:var(--tone)}
 .environments input {accent-color:var(--tone);width:1rem;height:1rem;margin:0;padding:0;cursor:inherit}
 .environments label:has(:disabled) {cursor:default}
 #envHint {font-size:.82rem;color:var(--muted)}
-#environment:has([value="production"]:checked) + #envHint {color:var(--amber);font-weight:600}
+#environment:has([value="beta"]:checked) + #envHint {color:var(--beta)}
+#environment:has([value="production"]:checked) + #envHint {color:var(--prod);font-weight:600}
 #count {font-size:1.4rem;line-height:1.2;font-weight:700;color:var(--green);margin:.7rem 0}
 #selection {margin-bottom:1rem}
 #selection .row {font-size:.85rem;padding:.2rem 0}
@@ -76,6 +79,10 @@ button.link {border:none;background:none;padding:.25rem .1rem}
 #save {margin-top:.55rem}
 .run-page .primary,#jump,.run-page .primary:disabled {color:white;background:#116454;border-color:#116454}
 .run-page .primary:enabled:hover,#jump:hover {color:white;background:#074a40}
+[data-local] #environment:has([value="beta"]:checked) ~ #start {background:#b44905;border-color:#b44905}
+[data-local] #environment:has([value="beta"]:checked) ~ #start:enabled:hover {background:#923900}
+[data-local] #environment:has([value="production"]:checked) ~ #start {background:#116736;border-color:#116736}
+[data-local] #environment:has([value="production"]:checked) ~ #start:enabled:hover {background:#0b4b28}
 #hint,.install p,#feedback:not(:empty) {font-size:.82rem;margin-top:.7rem;overflow-wrap:anywhere}
 #feedback {color:var(--green);font-weight:600}
 #warnings p,.notice {background:var(--amber-bg);color:var(--amber);border-radius:.45rem;margin-bottom:.6rem;padding:.55rem .68rem;font-size:.825rem}
