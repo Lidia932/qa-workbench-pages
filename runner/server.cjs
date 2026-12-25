@@ -137,7 +137,8 @@ async function serve(repo) {
       if (req.url.startsWith('/api/') && req.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Откройте локальный пульт.');
       if (req.method === 'GET' && req.url === '/api/catalog') {
         const { revision, target, tests, projects } = await latest();
-        return send(200, { revision, target, projects, warning, version, tests: tests.map(({ selector, ...test }) => test) });
+        return send(200, { revision, target, projects, warning, version, windowsComponent: process.env.QA_WINDOWS_COMPONENT,
+          tests: tests.map(({ selector, ...test }) => test) });
       }
       if (req.method === 'GET' && req.url === '/api/run') return send(200, current);
       if (req.method === 'POST' && req.url === '/api/run') {

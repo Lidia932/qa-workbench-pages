@@ -15,6 +15,7 @@ function Write-RunnerZip([string]$Filename,[hashtable]$Contents) {
     } finally { $archive.Dispose();$stream.Dispose() }
 }
 $package = @{'native/bundled.json'='../downloads/qa-runner-v1.json'}
+$package['update-windows.cmd'] = 'update-windows.cmd'
 foreach ($file in 'README.txt','install.cmd','uninstall.cmd','setup.cjs','native/host.cjs','native/release.cjs','chrome/manifest.json','chrome/worker.js','chrome/open.js','chrome/open.html','chrome/workbench.js','chrome/qa16.png','chrome/qa32.png','chrome/qa48.png','chrome/qa128.png') {
     $package[$file] = $file
 }

@@ -389,7 +389,8 @@ async function loadCatalog(keys) {
     const keep=keys ?? (inventory.length ? [...selected] : incoming);
     populate(tests);
     if(keep.length) applyKeys(keep);
-    $('inventory').textContent=['Локальный пульт','master · '+revision.slice(0,8),catalog.target,tests.length+' '+noun(tests.length)].filter(Boolean).join('   /   ');
+    const component = catalog.windowsComponent ? 'Windows ' + catalog.windowsComponent : '';
+    $('inventory').textContent=['Локальный пульт',component,'master · '+revision.slice(0,8),catalog.target,tests.length+' '+noun(tests.length)].filter(Boolean).join('   /   ');
     $('config').hidden=false;
     $('config').textContent=['Проект в конфиге — '+(projects.projectId || 'не задан'),
       'Фильтры — '+(projects.analyticsFiltersProjectId || projects.projectId || 'не задан'),
