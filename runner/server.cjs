@@ -12,7 +12,13 @@ const host = '127.0.0.1:' + port;
 const origin = 'http://' + host;
 const reporter = path.join(__dirname, 'reporter.cjs');
 const source = require('./source.cjs');
+const routeTests = require('./routing.js');
+const scenarios = new Map(require('./scenarios.js').map(s=>[s.key,s]));
+const version = process.env.QA_RUNNER_VERSION || '';
+let warning = process.env.QA_RUNNER_WARNING || '';
+const signal = type => { if (process.connected) process.send(typeof type==='string'?{type}:type); };
 const assets = new Map([
+  ['/runner/routing.js', ['routing.js','text/javascript']],
   ['/', ['autotests.html', 'text/html']], ['/runner/panel.js', ['panel.js', 'text/javascript']],
   ['/runner/scenarios.js', ['scenarios.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']], ['/theme.css', ['theme.css', 'text/css']],
@@ -32,10 +38,10 @@ async function chooseRepo() {
   finally { input.close(); }
 }
 
-function launch(repo, args, onEvent, configFile = 'playwright.config.js') {
+function launch(repo, args, onEvent, configFile = 'playwright.config.js', project = '') {
   return new Promise((resolve, reject) => {
     const child = fork(playwright(repo), ['test', '--config=' + configFile, '--reporter', reporter, ...args],
-      { cwd: repo, silent: true, windowsHide: true, execArgv: [] });
+      { cwd: repo, silent: true, windowsHide: true, execArgv: [], env:{...process.env,QA_RUNNER_PROJECT:project} });
     let diagnostics = '';
     const capture = chunk => { diagnostics = (diagnostics + chunk).slice(-4000); };
     child.stdout.on('data', capture);
@@ -60,6 +66,7 @@ async function serve(repo) {
         if (event.type === 'error') listingError = event.message;
       });
       if (listing.code !== 0 || !tests) throw Error(listingError || 'Playwright не смог прочитать список сценариев.');
+      if (version) projects.regular = process.env.QA_ANALYTICS_PROJECT;
       catalog?.dispose();
       catalog = { ...copy, tests, target, projects, byId: new Map(tests.map(test => [test.id, test])) };
       return catalog;
@@ -101,7 +108,7 @@ async function serve(repo) {
         row.order ??= ++sequence;
         if (event.type === 'running') row.status = 'running';
         if (event.type === 'result') Object.assign(row, { status: event.status, duration: event.duration, error: event.error });
-      }, configFile);
+      }, configFile, run.override);
       const incomplete = run.rows.some(row => ['queued','running'].includes(row.status));
       run.status = code === 0 && outcome === 'passed' && !incomplete ? 'done' : 'failed';
       if (run.status === 'failed' && !run.error && !run.rows.some(row => row.error)) {
@@ -112,6 +119,8 @@ async function serve(repo) {
       for (const row of run.rows) if (['running', 'queued'].includes(row.status)) row.status = 'unfinished';
       if (wrapper) fs.rmSync(wrapper, { force: true });
       if (temp) fs.rmSync(temp, { recursive: true, force: true });
+      signal({type:'finished',ok:run.status==='done',count:run.rows.length,passed:run.rows.filter(r=>r.status==='passed').length});
+      if (version && !process.connected) process.exit(0);
     }
   }
 
@@ -128,7 +137,7 @@ async function serve(repo) {
       if (req.url.startsWith('/api/') && req.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Откройте локальный пульт.');
       if (req.method === 'GET' && req.url === '/api/catalog') {
         const { revision, target, tests, projects } = await latest();
-        return send(200, { revision, target, projects, tests: tests.map(({ selector, ...test }) => test) });
+        return send(200, { revision, target, projects, warning, version, tests: tests.map(({ selector, ...test }) => test) });
       }
       if (req.method === 'GET' && req.url === '/api/run') return send(200, current);
       if (req.method === 'POST' && req.url === '/api/run') {
@@ -138,7 +147,9 @@ async function serve(repo) {
           body += chunk;
           if (body.length > 100000) return send(413, 'Слишком большой выбор.');
         }
-        const { ids, revision, environment } = JSON.parse(body) || {};
+        const { ids, revision, environment, custom, panelVersion } = JSON.parse(body) || {};
+        if (version && panelVersion !== version) return send(409,'Пульт обновлён. Перезагрузите страницу перед запуском.');
+        if (custom !== undefined && typeof custom !== 'string') return send(400,'Проверьте проект.');
         if (!['beta', 'production'].includes(environment)) return send(400, 'Выберите стенд в обновлённом пульте.');
         if (current?.status === 'running') return send(409, 'Дождитесь окончания текущего прогона.');
         const fresh = await latest();
@@ -147,7 +158,10 @@ async function serve(repo) {
         const { byId } = fresh;
         if (!Array.isArray(ids) || !ids.length || ids.some(id => !byId.has(id))) return send(400, 'Выберите тесты из каталога.');
         const selected = [...new Set(ids)].map(id => byId.get(id));
-        current = { status: 'running', revision, environment, started: Date.now(), rows: selected.map(({ id, title }) => ({ id, title, status: 'queued' })) };
+        const route = routeTests(selected.map(t=>scenarios.get(t.key)),fresh.projects,custom);
+        if (route.error) return send(400,route.error);
+        current = { status: 'running', revision, environment, project:route.project, override:route.override, started: Date.now(), rows: selected.map(({ id, title }) => ({ id, title, status: 'queued' })) };
+        signal('running');
         void execute(selected, current);
         return send(202, current);
       }
@@ -162,7 +176,20 @@ async function serve(repo) {
       res.end(content);
     } catch (error) { send(error instanceof SyntaxError ? 400 : 503, error instanceof SyntaxError ? 'Не удалось прочитать выбор тестов.' : error.message); }
   });
-  server.on('error', err => { console.error(err.code === 'EADDRINUSE' ? 'Порт занят. Если пульт уже открыт, используйте его окно.' : err.message); process.exitCode = 1; });
-  server.listen(port, '127.0.0.1', () => console.log('Пульт готов: ' + origin));
+  server.on('error', err => {
+    console.error(err.code === 'EADDRINUSE' ? 'Порт занят. Если пульт уже открыт, используйте его окно.' : err.message);
+    process.exitCode = 1;
+    if (version && process.connected) process.disconnect();
+  });
+  if (version && process.connected) {
+    process.on('message',msg=>{
+      if(msg.type==='warning') warning=msg.warning;
+      if(msg.type!=='update') return;
+      if(current?.status==='running' || loading) return signal('busy');
+      server.close(()=>process.exit(0));
+    });
+    process.on('disconnect',()=>{if(current?.status!=='running')process.exit(0);});
+  }
+  server.listen(port, '127.0.0.1', () => {console.log('Пульт готов: ' + origin);signal('ready');});
 }
 chooseRepo().then(serve).catch(error => { console.error(error.message); process.exitCode = 1; });

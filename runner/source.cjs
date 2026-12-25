@@ -41,7 +41,11 @@ async function snapshot(local) {
     catch { throw Error('Не удалось загрузить тесты из Stash. Проверьте доступ к cloud-e2e и повторите попытку.'); }
     const { stdout } = await exec('git', ['-C', dir, 'rev-parse', 'HEAD'], gitOptions);
     if (fs.existsSync(path.join(local, 'config.js'))) {
-      fs.writeFileSync(path.join(dir, 'config.js'), 'module.exports = require(' + JSON.stringify(path.resolve(local, 'config.js')) + ');', { flag: 'wx' });
+      fs.writeFileSync(path.join(dir, 'config.js'), [
+        'const config = require(' + JSON.stringify(path.resolve(local, 'config.js')) + ');',
+        'const projectId = process.env.QA_RUNNER_PROJECT;',
+        'module.exports = projectId && projectId !== String(config.projectId) ? {...config, projectId, apiKey: ""} : config;',
+      ].join('\n'), { flag: 'wx' });
     }
     fs.mkdirSync(path.join(local, 'artifacts'), { recursive: true });
     linkDirectory('artifacts');

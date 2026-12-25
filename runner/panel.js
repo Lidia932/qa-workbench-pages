@@ -31,6 +31,11 @@ let starting = false;
 let lastReport = '';
 let refreshTimer;
 let revision;
+let panelVersion;
+const routeFor = items => {
+  const route=routeTests(items,projects);
+  return route.manual ? routeTests(items,projects,$('projectId').value.trim()) : route;
+};
 
 function explainFailure(message) {
   const heading = message.trim().split(/\r?\n/, 1)[0].replace(/^(?:(?:Assertion)?Error|Ошибка):\s*/i, '');
@@ -139,10 +144,22 @@ function updateSelection() {
   $('whole').checked = checked>0 && checked===visible.length;
   $('whole').indeterminate = checked>0 && checked<visible.length;
   $('clear').disabled = $('save').disabled = !n;
-  $('start').disabled = !n || (local && (!revision || starting || active || disconnected || loading));
+  const route=routeFor(items);
+  $('customProject').hidden=!route.manual;
+  $('projectId').disabled=active || starting || loading;
+  if(projects.regular) {
+    $('config').hidden=false;
+    $('config').textContent=route.error || (route.project ? 'Проект запуска — '+route.project+
+      (route.email && route.email!==route.project ? ' · Email — '+route.email : '') :
+      'Проект выбирается по набору. Для обычных проверок — '+projects.regular+'.');
+  }
+  $('start').disabled = !n || !!route.error || (local && (!revision || starting || active || disconnected || loading));
   $('environment').disabled = active || starting || loading;
   const beta = environment() === 'beta';
-  if (!local) $('direct').hash = 'env=' + environment();
+  if (!local) {
+    $('direct').hash = 'env=' + environment();
+    $('start').dataset.tests=[...selected].join(',');
+  }
   $('envHint').textContent = beta ? 'С кукой beta_server=1' : 'Боевой сервер без куки beta_server';
   $('start').textContent = !local ? 'Открыть в пульте ↗' : active ? 'Идёт прогон…' : starting ? 'Запускаем…' : 'Запустить ' + (beta ? 'на бете' : 'на бою');
   $('feedback').textContent = '';
@@ -227,6 +244,7 @@ function populate(tests) {
 }
 $('section').onchange = $('filter').onchange = $('search').oninput = drawSection;
 $('environment').onchange = updateSelection;
+$('projectId').oninput = updateSelection;
 $('picked').onclick=()=>{pickedOnly=!pickedOnly;drawSection()};
 $('reset').onclick=()=>resetFilters();
 $('whole').onchange=()=>{
@@ -285,6 +303,7 @@ function display(run) {
   $('heading').textContent = active ? 'Идёт прогон' : run.status === 'failed' ? 'Прогон завершился с ошибкой' : 'Прогон завершён';
   $('summary').textContent = [
     envNames[run.environment] || 'Стенд неизвестен',
+    run.project ? 'Проект '+run.project : '',
     'Старт ' + new Date(run.started).toLocaleTimeString('ru'),
     run.revision ? 'Stash master · ' + run.revision.slice(0, 8) : 'Локальный прогон',
     'Всего: ' + run.rows.length,
@@ -342,7 +361,7 @@ async function refresh() {
   } catch {
     disconnected=true;
     updateSelection();
-    $('connection').textContent='Потеряна связь с пультом. Проверьте окно start.cmd.';
+    $('connection').textContent='Потеряна связь. Откройте пульт через иконку QA или запустите start.cmd.';
     $('connection').hidden=false;
   }
   refreshTimer=setTimeout(refresh,active ? 1000 : 5000);
@@ -358,6 +377,9 @@ async function loadCatalog(keys) {
     const catalog=await api('catalog');
     if(!catalog.revision || catalog.tests.some(t=>!t.key)) throw Error('Обновите локальный пульт и запустите start.cmd.');
     revision=catalog.revision;
+    panelVersion=catalog.version;
+    $('updateNote').hidden=!catalog.warning;
+    $('updateNote').textContent=catalog.warning||'';
     projects=catalog.projects || {};
     const tests=catalog.tests.map(t=>{
       const meta=info.get(t.key);
@@ -387,7 +409,8 @@ async function startRun() {
   showError('');
   updateSelection();
   try {
-    const run=await api('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revision,environment:environment()})});
+    const custom=$('customProject').hidden?'':$('projectId').value.trim();
+    const run=await api('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revision,environment:environment(),custom,panelVersion})});
     display(run);
     $('report').scrollIntoView({block:'start'});
     await refresh();
@@ -405,7 +428,7 @@ if(local) {
   setEnvironment(params.get('env'));
   $('hint').textContent='Стенд применяется только к этому прогону. Настройки браузера не изменятся.';
   $('home').href='https://lidia932.github.io/qa-workbench-pages/';
-  $('zip').href=$('home').href+'downloads/qa-test-runner.zip?v=env2';
+  for(const id of ['zip','classic']) $(id).href=new URL($(id).getAttribute('href'),$('home').href);
   $('direct').hidden=$('install').hidden=true;
   $('reload').hidden=false;
   $('reload').onclick=()=>loadCatalog();
@@ -415,7 +438,8 @@ if(local) {
 } else {
   populate(scenarios);
   $('inventory').textContent='Выберите сценарии и передайте их в локальный пульт.';
-  $('hint').textContent='Перед запуском проверьте стенд в пульте. Если переключателя нет, обновите пульт из ZIP.';
+  $('hint').textContent='Перед запуском проверьте проект и стенд в пульте. Для автоматического открытия установите расширение.';
+  if(location.hash==='#install') $('guide').showModal();
   $('start').onclick=()=>{
     if(!selected.size) return;
     const link=new URL($('direct').href);

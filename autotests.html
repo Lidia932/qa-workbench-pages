@@ -6,12 +6,13 @@
 <title>Автотесты · Roistat QA</title>
 <link rel="stylesheet" href="style.css?v=shortcuts1">
 <link rel="stylesheet" href="theme.css">
-<link rel="stylesheet" href="autotests.css?v=env2">
+<link rel="stylesheet" href="autotests.css?v=runner1">
 <script src="theme.js?v=system1"></script>
 <link rel="stylesheet" href="music.css?v=resume1" data-pages>
 <script src="music.js?v=resume1" defer data-pages></script>
-<script src="runner/scenarios.js?v=sets1" defer></script>
-<script src="runner/panel.js?v=env2" defer></script>
+<script src="runner/scenarios.js?v=runner1" defer></script>
+<script src="runner/routing.js?v=runner1" defer></script>
+<script src="runner/panel.js?v=runner1" defer></script>
 </head>
 <body>
 <header><div class="wrap brand"><span class="logo">QA</span> Roistat QA <a id="home" href="./">Каталог</a></div></header>
@@ -27,19 +28,21 @@
     </div>
   </div>
   <dialog id="guide" aria-labelledby="guide-title">
-    <div class="row"><h2 id="guide-title">Локальный пульт для Windows</h2><button id="close" aria-label="Закрыть">✕</button></div>
-    <p>Понадобятся Node.js, Git с доступом к Stash и настроенная рабочая копия cloud-e2e с Playwright.</p>
+    <div class="row"><h2 id="guide-title">Roistat QA Runner · Windows</h2><button id="close" aria-label="Закрыть">✕</button></div>
+    <p>Для первого запуска нужны Node.js 22 или новее, Git с доступом к Stash и настроенная копия cloud-e2e с Playwright и config.js.</p>
     <ol>
-      <li><a id="zip" href="downloads/qa-test-runner.zip?v=env2" download>Скачайте пульт (ZIP)</a> и распакуйте в отдельную папку. Для обновления сначала завершите старый пульт после прогона.</li>
-      <li>Запустите <code>start.cmd</code>. Если появится запрос, укажите путь к папке cloud-e2e. Оставьте окно открытым.</li>
-      <li>Выберите набор на странице и откройте его в пульте. Пульт сверит тесты с master в Stash. До подтверждения ничего не запускается.</li>
+      <li><a id="zip" href="downloads/roistat-qa-runner.zip" download>Скачайте расширение для Chrome</a>, распакуйте ZIP и откройте <code>install.cmd</code>. Укажите путь к cloud-e2e и ID проекта для обычных проверок.</li>
+      <li>На странице <code>chrome://extensions</code> включите режим разработчика. Нажмите «Загрузить распакованное расширение» и выберите папку <code>chrome</code> из окна установщика.</li>
+      <li>Обновите эту вкладку один раз. Нажмите на иконку QA или передайте набор со страницы. Дождитесь загрузки каталога из Stash.</li>
       <li>Проверьте проект и выберите стенд. На бете пульт ставит <code>beta_server=1</code> в Playwright. На бою пульт убирает эту cookie. Настройки вашего браузера не меняются.</li>
     </ol>
-    <p class="muted">В следующий раз достаточно открыть start.cmd. При ошибке подключения проверьте, что пульт работает на этом компьютере.</p>
+    <p class="muted">Пульт и наборы обновляются при открытии. Оставьте Chrome запущенным до конца прогона. Для обновления самого распакованного расширения нужна новая установка.</p>
+    <p><a id="classic" href="downloads/qa-test-runner.zip?v=runner1" download>Пульт без расширения</a> · Распакуйте ZIP и запустите start.cmd.</p>
   </dialog>
   <noscript>Для выбора тестов нужен JavaScript. <a href="downloads/qa-test-runner.zip">Скачать пульт</a></noscript>
   <p id="error" class="notice" role="alert" hidden></p>
   <p id="connection" class="notice" role="alert" hidden></p>
+  <p id="updateNote" class="notice" role="status" hidden></p>
   <article class="box" id="report" hidden>
     <div class="row"><h2 id="heading">Результаты прогона</h2>
       <div class="row"><button id="retry">Выбрать неуспешные</button><button id="copy">Скопировать итог</button></div>
@@ -92,6 +95,9 @@
         <p id="count" aria-live="polite">Выбрано 0</p>
         <div id="selection"></div>
         <div id="warnings"></div>
+        <label id="customProject" hidden>Другой проект для этого прогона
+          <input id="projectId" inputmode="numeric" maxlength="10" placeholder="Автоматически">
+        </label>
         <p class="muted" id="config" hidden></p>
         <button class="primary" id="start" disabled>Открыть в пульте ↗</button>
         <button id="save" disabled>Сохранить как мой набор</button>
@@ -99,9 +105,9 @@
         <p class="muted" id="hint">Откроется локальный пульт. Подтвердите запуск в его окне.</p>
       </article>
       <div class="install" id="install">
-        <strong>Первый запуск или обновление?</strong>
-        <p>Распакуйте архив и откройте <code>start.cmd</code> на этом компьютере.</p>
-        <a href="downloads/qa-test-runner.zip?v=env2" download>Скачать пульт для Windows ↓</a>
+        <strong>Расширение для Chrome</strong>
+        <p>Установите один раз. Пульт откроется по кнопке, без start.cmd.</p>
+        <a href="downloads/roistat-qa-runner.zip" download>Скачать для Windows ↓</a>
       </div>
     </div>
   </div>

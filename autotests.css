@@ -132,6 +132,8 @@ summary {cursor:pointer;font-weight:600}
 }
 #config {margin-bottom:1rem;font-size:.85rem;overflow-wrap:anywhere}
 #cart {scroll-margin-top:1rem}
+#customProject {font-size:.84rem;font-weight:600}
+#projectId {display:block;width:100%;margin-top:.4rem;padding:.55rem;border:1px solid #809c9666;border-radius:8px;color:inherit;background:transparent}
 @media(max-width:600px) {
   .brand {font-size:.86rem}
   .brand a {padding:0;font-size:.8rem}

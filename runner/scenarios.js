@@ -90,3 +90,4 @@ const packs = [
   ['9c4bd2339de2bde8', 'eded5901407eabf7', 'e930ee7277ea924a'],
   ['9b1013bc23fd0fca', '1c20ca96ac3818a7', '06d211ecc244e62a', '0748d09795587816']
 ];
+if (typeof module !== 'undefined') module.exports = scenarios;

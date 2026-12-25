@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Roistat QA Runner",
+  "version": "1.0.0",
+  "minimum_chrome_version": "105",
+  "description": "Открывает пульт автотестов из Chrome и передаёт выбранные на странице QA сценарии и стенд.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArZiNL3XgP3U1s0V4OWfB0cA05+9OTsGvCPHRNaBgVtkf/RMUwPhmGqAFSD7z6Qfje6MDjSP30YSwksPnvwQvxKZ3mbCGLDcz1OwJIvV1pm+RsMJjXjW16pTHGtiT6t1yQ3nfit3SGno5Cwm5ln9lzr8PUdIwSWD65o1fP2w2vUFCtvbS4Ju9P2tCOUyWZjp0T4xQLelyfyQPw5Jru/rXHtfO1yA1/gS7sz1hr6OuPoYjAt1H6uZq0pfUDD4jl4cyEJ1ajU+aRnh2RQrNJKKR4xRjcbaLnLAEP3Y/RZZ3bYdScz1S3cYAH1xjncX3cRQR4E8fHyxT+T8TQ/AQJ/4yZQIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "notifications"
+  ],
+  "icons": {
+    "16": "qa16.png",
+    "32": "qa32.png",
+    "48": "qa48.png",
+    "128": "qa128.png"
+  },
+  "action": {
+    "default_title": "Открыть Roistat QA Runner"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lidia932.github.io/qa-workbench-pages/autotests.html*"
+      ],
+      "js": [
+        "workbench.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}
